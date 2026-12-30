@@ -1,16 +1,27 @@
 name: PandaDesk build and release
 
 on:
+  # Only shipped files and build inputs should trigger a release build.
   push:
     branches: [main]
     paths:
-      - 'pandadesk/**'
-      - '.github/workflows/build-pandadesk-streamdeck.yaml'
+      - 'pandadesk/de.pandaboards.pandadesk.sdPlugin/**'
+      - 'pandadesk/src/**'
+      - 'pandadesk/scripts/build.mjs'
+      - 'pandadesk/tsconfig.json'
+      - 'pandadesk/package.json'
+      - 'pandadesk/package-lock.json'
   pull_request:
     branches: [main]
     paths:
-      - 'pandadesk/**'
-      - '.github/workflows/build-pandadesk-streamdeck.yaml'
+      - 'pandadesk/de.pandaboards.pandadesk.sdPlugin/**'
+      - 'pandadesk/src/**'
+      - 'pandadesk/scripts/build.mjs'
+      - 'pandadesk/tsconfig.json'
+      - 'pandadesk/package.json'
+      - 'pandadesk/package-lock.json'
+      - 'pandadesk/tests/**'
+      - 'pandadesk/scripts/mock-board.mjs'
   workflow_dispatch:
 
 permissions:

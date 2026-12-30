@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 
 // Implements the firmware's API contract; never connects to real hardware.
-export async function createMockBoard({ port = 0, targetSupported = true } = {}) {
+export async function createMockBoard({ port = 0, targetSupported = true, ipv6 = false } = {}) {
   const requests = [];
   const reads = [];
   const options = { delayMoveMs: 0, failMove: false, offline: false, invalidState: false, targetSupported,
@@ -28,7 +28,14 @@ export async function createMockBoard({ port = 0, targetSupported = true } = {})
       res.end(JSON.stringify(body));
     };
     if (options.offline) return reply(503, { error: "offline" });
-    if (req.method === "GET") reads.push(req.url);
+    if (req.method === "GET") {
+      reads.push(req.url);
+      if (options.delayNextRead?.path === req.url) {
+        const { ms } = options.delayNextRead;
+        delete options.delayNextRead;
+        await new Promise((resolve) => setTimeout(resolve, ms));
+      }
+    }
     if (req.method === "GET" && req.url === "/api/v1/state") {
       return reply(200, options.invalidState ? {} : {
         state: "READY", ready: true, profile: "mock_jiecang",
@@ -108,13 +115,13 @@ export async function createMockBoard({ port = 0, targetSupported = true } = {})
     }
   });
   try {
-    await new Promise((resolve, reject) => server.once("error", reject).listen(port, "127.0.0.1", resolve));
+    await new Promise((resolve, reject) => server.once("error", reject).listen(port, ipv6 ? "::1" : "127.0.0.1", resolve));
   } catch (error) {
     clearInterval(clock);
     throw error;
   }
   return {
-    url: `http://127.0.0.1:${server.address().port}`, requests, reads, options,
+    url: `http://${ipv6 ? "[::1]" : "127.0.0.1"}:${server.address().port}`, requests, reads, options,
     close: () => new Promise((resolve) => {
       clearInterval(clock);
       server.close(resolve);

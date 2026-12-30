@@ -5,17 +5,19 @@ import { test } from "node:test";
 
 const plugin = "de.pandaboards.pandadesk.sdPlugin";
 
-test("German is selected only for German locales; all other languages use English", async () => {
+test("English is the default; German is selected only for de and Germany locales", async () => {
   const context = {};
   runInNewContext(await readFile(`${plugin}/ui/i18n.js`, "utf8"), context);
   const { setLanguage, t, formatNumber } = context.PandaDeskI18n;
-  for (const language of ["de", "de-DE", "de_AT", "DE"]) {
+  assert.equal(t("Saved."), "Saved.");
+  assert.equal(formatNumber(78.3, 1), "78.3");
+  for (const language of ["de", "de-DE", "de_DE", "DE", " de-de "]) {
     assert.equal(setLanguage(language), "de");
     assert.equal(t("Saved."), "Gespeichert.");
     assert.equal(formatNumber(78.3, 1), "78,3");
     assert.equal(t("Allowed height range: {min}–{max} cm.", { min: "65", max: "120" }), "Erlaubter Höhenbereich: 65–120 cm.");
   }
-  for (const language of ["en", "fr", "ja", "es", "zh_CN", "dev", undefined, null, ""]) {
+  for (const language of ["en", "fr", "ja", "es", "zh_CN", "de-AT", "de_AT", "de-CH", "de_CH", "de-LU", "de-DE-extra", "dev", undefined, null, ""]) {
     assert.equal(setLanguage(language), "en");
     assert.equal(t("Saved."), "Saved.");
     assert.equal(formatNumber(78.3, 1), "78.3");

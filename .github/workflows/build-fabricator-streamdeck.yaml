@@ -1,16 +1,20 @@
 name: Fabricator build and release
 
 on:
+  # Only shipped files and build inputs should trigger a release build.
   push:
     branches: [main]
     paths:
-      - 'fabricator/**'
-      - '.github/workflows/build-fabricator-streamdeck.yaml'
+      - 'fabricator/de.derdeno.fabricator.sdPlugin/**'
+      - 'fabricator/package.json'
+      - 'fabricator/package-lock.json'
   pull_request:
     branches: [main]
     paths:
-      - 'fabricator/**'
-      - '.github/workflows/build-fabricator-streamdeck.yaml'
+      - 'fabricator/de.derdeno.fabricator.sdPlugin/**'
+      - 'fabricator/package.json'
+      - 'fabricator/package-lock.json'
+      - 'fabricator/tests/**'
   workflow_dispatch:
 
 permissions:

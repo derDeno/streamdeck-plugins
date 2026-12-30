@@ -4,7 +4,7 @@ let language: "de" | "en" = "en";
 const translations: Record<string, string> = german.Localization;
 
 export function setLanguage(value: unknown): "de" | "en" {
-  language = typeof value === "string" && /^de(?:[-_]|$)/i.test(value.trim()) ? "de" : "en";
+  language = typeof value === "string" && /^de(?:[-_]DE)?$/i.test(value.trim()) ? "de" : "en";
   return language;
 }
 

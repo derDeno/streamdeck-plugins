@@ -42,7 +42,7 @@ function showSettings(value) {
   preset.value = String(value.preset ?? 1);
 }
 
-function requestInfo(origin) {
+function requestInfo(origin, refreshFamily = false) {
   return new Promise((resolve, reject) => {
     const id = ++requestId;
     const timer = setTimeout(() => {
@@ -50,7 +50,7 @@ function requestInfo(origin) {
       reject(new Error(t("The board query did not respond in time.")));
     }, 6500);
     pending.set(id, { resolve, reject, timer });
-    try { send("sendToPlugin", { type: "inspect", id, board: origin }); }
+    try { send("sendToPlugin", { type: "inspect", id, board: origin, refreshFamily }); }
     catch (error) { clearTimeout(timer); pending.delete(id); reject(error); }
   });
 }
@@ -74,7 +74,7 @@ function showInfo(info) {
       height.required = true;
       height.min = String(min);
       height.max = String(max);
-      range.textContent = t("Allowed height range: {min}–{max} cm.", { min: cm(min), max: cm(max) });
+      range.textContent = t("Height range: {min}–{max} cm", { min: cm(min), max: cm(max) });
       functionStatus.textContent = info.state.locked === true ? t("Child lock active. Unlock before moving the desk.") : "";
     }
   } else if (kind === "preset") {
@@ -112,9 +112,9 @@ async function inspectBoard() {
 window.connectElgatoStreamDeckSocket = (port, uuid, registerEvent, _info, info) => {
   document.documentElement.lang = setLanguage(JSON.parse(_info).application?.language);
   for (const [selector, text] of Object.entries({
-    "#board-label": "Board address", "#height-label": "Target height in cm", "#lock-label": "Child lock",
+    "#board-label": "Board address", "#height-label": "Target height", "#lock-label": "Child lock",
     "#mode-toggle": "Toggle", "#mode-lock": "Lock", "#mode-unlock": "Unlock", "#save": "Save",
-    "#preset-label": "Preset",
+    "#preset-label": "Preset", "#help": "Key usage",
     "#footer": "The height display updates automatically. Leave Stream Deck's title field empty for dynamic values.",
   })) document.querySelector(selector).textContent = t(text);
   height.placeholder = formatNumber(72, 1);
@@ -144,7 +144,10 @@ window.connectElgatoStreamDeckSocket = (port, uuid, registerEvent, _info, info) 
     const message = JSON.parse(event.data);
     if (message.event === "didReceiveSettings") showSettings(message.payload.settings);
     if (message.event === "didReceiveGlobalSettings") {
+      const previous = globalSettings;
       globalSettings = message.payload.settings;
+      // Automatic family updates must not overwrite edits in an open inspector.
+      if (previous && previous.board === globalSettings.board && (saving || board.value !== previous.board)) return;
       board.value = globalSettings.board ?? settings.board ?? "";
       void inspectBoard();
     }
@@ -183,13 +186,24 @@ form.addEventListener("submit", async (event) => {
     const slot = preset.value;
     const next = { ...settings };
     delete next.board;
-    if (["height", "childlock", "preset"].includes(kind)) {
+    const host = new URL(origin).hostname;
+    // URL normalizes IPv4 literals and keeps brackets around IPv6 literals.
+    const literalFamily = host.startsWith("[") ? 6 : /^\d+\.\d+\.\d+\.\d+$/.test(host) ? 4 : undefined;
+    const needsInfo = ["height", "childlock", "preset"].includes(kind);
+    let info;
+    if (needsInfo || !literalFamily) {
       const revision = ++inspectionRevision;
-      const info = await requestInfo(origin);
+      clearTimeout(inspectTimer);
+      info = await requestInfo(origin, true);
       if (revision !== inspectionRevision || board.value !== input || height.value !== target || lockMode.value !== mode ||
           preset.value !== slot) {
         throw new Error(t("The inputs changed during verification. Please save again."));
       }
+    }
+    const ipFamily = literalFamily ?? info.ipFamily;
+    if (ipFamily !== 4 && ipFamily !== 6) throw new Error(t("The board returned an invalid response."));
+    const shared = { ...globalSettings, board: origin, ipFamily };
+    if (needsInfo) {
       showInfo(info);
       if (kind === "height" && info.capabilities.target_height) {
         if (!info.state.ready || !info.bounds) throw new Error(t("The height range could not be verified. Please try again."));
@@ -214,7 +228,6 @@ form.addEventListener("submit", async (event) => {
       }
     }
     // The UI connection uses its registration UUID, which differs from the key's context.
-    const shared = { ...globalSettings, board: origin };
     send("setGlobalSettings", shared);
     send("setSettings", next);
     globalSettings = shared;
