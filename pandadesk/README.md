@@ -1,15 +1,18 @@
 # PandaDesk Stream Deck Plugin
 
 PandaDesk Stream Deck is a production-ready Windows plugin for controlling your
-height-adjustable desk directly through [PandaDesk](https://github.com/derDeno/PandaDesk). Version **1.1.1** supports
+height-adjustable desk directly through [PandaDesk](https://github.com/derDeno/PandaDesk). Version **1.1.4** supports
 everyday desk control, live feedback, sitting/standing positions, and controller
 child lock. It has been tested with real PandaDesk hardware.
 
 Communication stays on your local network. No Home Assistant, MQTT broker, cloud
 account, or separate background service is required.
 
-The plugin follows the Stream Deck application language: **German for German**
-and **English for every other language**. Action names, tooltips, settings,
+**English is the primary and default language.** German is an additional
+translation selected for Stream Deck's German language setting (`de`) or a
+Germany locale (`de-DE` / `de_DE`). Other languages and explicit regional locales
+use English. Stream Deck reports its app language, not the user's country.
+Action names, tooltips, settings,
 key feedback, error messages, and decimal formatting follow this choice.
 Existing board addresses, target heights, and controller settings are preserved.
 
@@ -47,6 +50,17 @@ The address is shared across all PandaDesk keys and profiles, including keys you
 add later. Changing it on one key updates the whole plugin. Target heights and
 child-lock modes and preset slots are saved separately
 for each key.
+
+For hostnames, the plugin tries IPv4 first. If it cannot connect, it checks
+IPv6. Once the board returns valid status and capabilities, the plugin saves
+the working IP family with the hostname across restarts. The IP address can
+still change. Existing setups learn the preference on the first successful
+status check. Every **Save** checks the hostname again over a new connection,
+starting with IPv4 even if the previous selection was IPv6. You can refresh
+the selection after an update by saving any PandaDesk key without editing it.
+If the hostname check fails, the previous settings remain intact. For a literal
+IP address, the plugin derives the family directly from the address.
+An IPv6-only network requires board firmware that supports IPv6.
 
 Leave Stream Deck's custom title field empty to see live height/status text. Add a
 dedicated **Stop** key alongside your movement and target-height keys.
@@ -125,8 +139,16 @@ firmware show **Not supported** (**Nicht unterstützt**).
 | **Please wait / Bitte warten** | A child-lock command is awaiting confirmation. |
 | Alert triangle | The command failed. Details are recorded in `logs/plugin.log` inside the installed plugin folder. |
 
-Visible keys share a state/capabilities poll roughly once per second after the
-previous poll finishes. Up/down requests have a 750 ms duration in the firmware
+Opening a folder starts a shared status check for its PandaDesk keys. If the
+saved IP family can no longer connect, a successful check over the other family
+updates the preference.
+While keys are visible, the next check starts one second after the previous one
+finishes. If a read times out or loses its connection, the plugin
+retries it once before showing an error. Target and preset checks have a total
+time limit of 3.2 seconds from the key press. **Stop** cancels pending checks.
+The plugin never automatically retries an unconfirmed command.
+
+Up/down requests have a 750 ms duration in the firmware
 and are renewed while held. Release, page changes, address changes, and connection
 loss cancel renewal and attempt to send stop. Network, queue, and wake delays
 affect when a stop reaches the controller. Target-height movements continue to

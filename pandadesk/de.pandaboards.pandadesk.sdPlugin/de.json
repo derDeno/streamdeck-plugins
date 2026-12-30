@@ -1,6 +1,6 @@
 {
   "Name": "PandaDesk",
-  "Description": "PandaDesk direkt über das lokale Netzwerk steuern. Ohne Home Assistant oder MQTT.",
+  "Description": "Steuere deinen höhenverstellbaren Schreibtisch über einen PandaDesk-Controller im lokalen Netzwerk. Enthält sieben Tastenaktionen: zum Hoch- oder Herunterfahren gedrückt halten, Bewegung stoppen, Zielhöhen zum Sitzen und Stehen anfahren, Tisch-Presets 1–4 abrufen, die Kindersicherung sperren oder entsperren und Höhe sowie Bewegungsstatus live anzeigen. Trage die IP-Adresse oder den Hostnamen deines Boards einmal ein, um alle PandaDesk-Tasten zu verbinden. Erfordert ein eingerichtetes PandaDesk-Board mit HTTP-API v1; Zielhöhen, Presets und Kindersicherung hängen von Firmware und Tischprofil ab. Für Windows, auf Deutsch und Englisch. Ohne Home Assistant, MQTT-Broker oder Cloud-Konto.",
   "de.pandaboards.pandadesk.up": {
     "Name": "Hoch · gedrückt halten",
     "Tooltip": "Gedrückt halten zum Hochfahren. Loslassen stoppt."
@@ -83,10 +83,11 @@
     "Cannot reach the board. Check its address and network connection.": "Board nicht erreichbar. Adresse und Netzwerkverbindung prüfen.",
     "The board returned an invalid response.": "Das Board hat eine ungültige Antwort geliefert.",
     "Board address": "Board-Adresse",
-    "Target height in cm": "Zielhöhe in cm",
-    "Toggle": "Umschalten (Toggle)",
-    "Lock": "Sperren (Lock)",
-    "Unlock": "Entsperren (Unlock)",
+    "Height range: {min}–{max} cm": "Höhenbereich: {min}–{max} cm",
+    "Key usage": "Hinweise zur Taste",
+    "Toggle": "Umschalten",
+    "Lock": "Sperren",
+    "Unlock": "Entsperren",
     "Save": "Speichern",
     "The height display updates automatically. Leave Stream Deck's title field empty for dynamic values.": "Die Höhenanzeige auf den Tasten aktualisiert sich automatisch. Für dynamische Werte das Titelfeld in Stream Deck leer lassen.",
     "Enter a board address without a path, e.g. http://pandadesk.local.": "Board-Adresse ohne Pfad eingeben, z. B. http://pandadesk.local.",

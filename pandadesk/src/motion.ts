@@ -1,53 +1,61 @@
-import { moveDesk, MOVE_REFRESH_MS, setHeight, recallPreset } from "./board.js";
+import { type Board, moveDesk, MOVE_REFRESH_MS, READ_TIMEOUT_MS, setHeight, recallPreset } from "./board.js";
 
-type Hold = { owner: string; timer?: ReturnType<typeof setTimeout> };
+type Hold = { board: Board; owner: string; timer?: ReturnType<typeof setTimeout> };
 
 // One command lane per board keeps a release/stop behind an in-flight movement request.
 export class Motion {
   private readonly holds = new Map<string, Hold>();
   private readonly lanes = new Map<string, Promise<void>>();
-  private readonly generations = new Map<string, number>();
+  private readonly checks = new Map<string, AbortController>();
 
   get isHolding(): boolean { return this.holds.size > 0; }
 
-  private enqueue(board: string, command: () => Promise<void>): Promise<void> {
-    const result = (this.lanes.get(board) ?? Promise.resolve()).then(command);
+  private enqueue({ origin }: Board, command: () => Promise<void>): Promise<void> {
+    const result = (this.lanes.get(origin) ?? Promise.resolve()).then(command);
     const settled = result.catch(() => {}).finally(() => {
-      if (this.lanes.get(board) === settled) this.lanes.delete(board);
+      if (this.lanes.get(origin) === settled) this.lanes.delete(origin);
     });
-    this.lanes.set(board, settled);
+    this.lanes.set(origin, settled);
     return result;
   }
 
-  stop(board: string): Promise<void> {
-    const hold = this.holds.get(board);
+  stop(board: Board): Promise<void> {
+    const hold = this.holds.get(board.origin);
     clearTimeout(hold?.timer);
-    this.holds.delete(board);
-    this.generations.set(board, (this.generations.get(board) ?? 0) + 1);
-    return this.enqueue(board, () => moveDesk(board, "stop"));
+    this.holds.delete(board.origin);
+    this.checks.get(board.origin)?.abort();
+    this.checks.delete(board.origin);
+    return this.enqueue(board, () => moveDesk(hold?.board ?? board, "stop"));
   }
 
   release(owner: string): Promise<void> {
-    return Promise.all([...this.holds].filter(([, hold]) => hold.owner === owner)
-      .map(([board]) => this.stop(board))).then(() => {});
+    return Promise.all([...this.holds.values()].filter((hold) => hold.owner === owner)
+      .map(({ board }) => this.stop(board))).then(() => {});
+  }
+
+  cancelChecks(): void {
+    for (const controller of this.checks.values()) controller.abort();
+    this.checks.clear();
   }
 
   stopAll(): Promise<void> {
-    return Promise.all([...this.holds.keys()].map((board) => this.stop(board))).then(() => {});
+    this.cancelChecks();
+    return Promise.all([...this.holds.values()].map(({ board }) => this.stop(board))).then(() => {});
   }
 
-  start(board: string, owner: string, direction: "up" | "down", onError: (error: unknown) => void): void {
-    if (this.holds.has(board)) void this.stop(board).catch(onError);
-    const hold: Hold = { owner };
-    this.holds.set(board, hold);
+  start(board: Board, owner: string, direction: "up" | "down", onError: (error: unknown) => void): void {
+    const { origin } = board;
+    if (this.holds.has(origin)) void this.stop(board).catch(onError);
+    const hold: Hold = { board, owner };
+    this.holds.set(origin, hold);
     const tick = async (): Promise<void> => {
       try {
         await this.enqueue(board, async () => {
-          if (this.holds.get(board) === hold) await moveDesk(board, direction);
+          if (this.holds.get(origin) === hold) await moveDesk(board, direction);
         });
-        if (this.holds.get(board) === hold) hold.timer = setTimeout(() => void tick(), MOVE_REFRESH_MS);
+        if (this.holds.get(origin) === hold) hold.timer = setTimeout(() => void tick(), MOVE_REFRESH_MS);
       } catch (error) {
-        if (this.holds.get(board) === hold) {
+        if (this.holds.get(origin) === hold) {
           await this.stop(board).catch(() => {});
           onError(error);
         }
@@ -56,27 +64,27 @@ export class Motion {
     void tick();
   }
 
-  height(board: string, height: number): Promise<void> {
-    return this.position(board, (current) => setHeight(board, height, current));
+  height(board: Board, height: number): Promise<void> {
+    return this.position(board, (signal) => setHeight(board, height, signal));
   }
 
-  preset(board: string, slot: number, currentBoard: () => boolean): Promise<void> {
-    return this.position(board, (current) => recallPreset(board, slot, () => current() && currentBoard()));
+  preset(board: Board, slot: number): Promise<void> {
+    return this.position(board, (signal) => recallPreset(board, slot, signal));
   }
 
-  private position(board: string, command: (current: () => boolean) => Promise<void>): Promise<void> {
-    if (this.holds.has(board)) {
-      // Do not start a target movement if the preceding stop could not be delivered.
-      const stopped = this.stop(board);
-      const generation = this.generations.get(board);
-      return this.enqueue(board, async () => {
-        await stopped;
-        if (this.generations.get(board) === generation) await command(() => this.generations.get(board) === generation);
-      });
-    }
-    const generation = this.generations.get(board);
+  private position(board: Board, command: (signal: AbortSignal) => Promise<void>): Promise<void> {
+    const stopped = this.holds.has(board.origin) ? this.stop(board) : undefined;
+    const controller = this.checks.get(board.origin) ?? new AbortController();
+    this.checks.set(board.origin, controller);
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(READ_TIMEOUT_MS)]);
     return this.enqueue(board, async () => {
-      if (this.generations.get(board) === generation) await command(() => this.generations.get(board) === generation);
+      // Only preflight reads can be interrupted. An in-flight POST must finish before Stop.
+      if (stopped) await stopped;
+      if (controller.signal.aborted) return;
+      try { await command(signal); }
+      catch (error) {
+        if (error !== controller.signal.reason) throw error;
+      }
     });
   }
 }

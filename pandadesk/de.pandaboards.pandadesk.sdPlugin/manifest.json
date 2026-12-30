@@ -3,8 +3,8 @@
   "UUID": "de.pandaboards.pandadesk",
   "Name": "PandaDesk",
   "Author": "PandaBoards",
-  "Description": "Control PandaDesk directly over your local network. No Home Assistant or MQTT required.",
-  "Version": "1.1.1.0",
+  "Description": "Control your height-adjustable desk through a PandaDesk controller on your local network. Includes seven key actions: hold to move up or down, stop movement, set target heights for sitting and standing, recall desk presets 1–4, lock or unlock the controller, and display live height and movement status. Enter your board's IP address or hostname once to connect all PandaDesk keys. Requires a configured PandaDesk board with HTTP API v1; target heights, presets, and child lock depend on firmware and desk profile support. Available in English and German for Windows. No Home Assistant, MQTT broker, or cloud account required.",
+  "Version": "1.1.4.0",
   "SDKVersion": 3,
   "Software": {
     "MinimumVersion": "7.1"
@@ -28,7 +28,7 @@
       "UUID": "de.pandaboards.pandadesk.up",
       "Name": "Up · hold",
       "Tooltip": "Hold to move up. Release to stop.",
-      "Icon": "imgs/up",
+      "Icon": "imgs/actions/up",
       "Controllers": [
         "Keypad"
       ],
@@ -46,7 +46,7 @@
       "UUID": "de.pandaboards.pandadesk.down",
       "Name": "Down · hold",
       "Tooltip": "Hold to move down. Release to stop.",
-      "Icon": "imgs/down",
+      "Icon": "imgs/actions/down",
       "Controllers": [
         "Keypad"
       ],
@@ -64,7 +64,7 @@
       "UUID": "de.pandaboards.pandadesk.stop",
       "Name": "Stop",
       "Tooltip": "Stop movement and cancel held-key commands.",
-      "Icon": "imgs/stop",
+      "Icon": "imgs/actions/stop",
       "Controllers": [
         "Keypad"
       ],
@@ -81,7 +81,7 @@
       "UUID": "de.pandaboards.pandadesk.height",
       "Name": "Target height · Sit / Stand",
       "Tooltip": "Move to the configured height if supported by the desk profile.",
-      "Icon": "imgs/height",
+      "Icon": "imgs/actions/height",
       "Controllers": [
         "Keypad"
       ],
@@ -98,7 +98,7 @@
       "UUID": "de.pandaboards.pandadesk.preset",
       "Name": "Preset · Recall",
       "Tooltip": "Press to recall a saved desk position 1–4.",
-      "Icon": "imgs/preset",
+      "Icon": "imgs/actions/preset",
       "Controllers": [
         "Keypad"
       ],
@@ -116,7 +116,7 @@
       "UUID": "de.pandaboards.pandadesk.childlock",
       "Name": "Child lock",
       "Tooltip": "Lock, unlock, or toggle the child lock. The icon shows its confirmed state.",
-      "Icon": "imgs/locked",
+      "Icon": "imgs/actions/locked",
       "Controllers": [
         "Keypad"
       ],
@@ -134,7 +134,7 @@
       "UUID": "de.pandaboards.pandadesk.status",
       "Name": "Height & status",
       "Tooltip": "Display the current height. Press to refresh.",
-      "Icon": "imgs/status",
+      "Icon": "imgs/actions/status",
       "Controllers": [
         "Keypad"
       ],

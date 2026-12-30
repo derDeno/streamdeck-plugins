@@ -5,33 +5,76 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>PandaDesk</title>
   <style>
-    :root { color-scheme: dark; font: 12px system-ui, sans-serif; color: #ddd; background: #2d2d2d; }
-    body { margin: 16px; }
-    h1 { font-size: 15px; margin: 0 0 16px; }
-    label { display: block; font-weight: 600; margin: 14px 0 6px; }
-    input, select { box-sizing: border-box; width: 100%; padding: 8px; border: 1px solid #666; border-radius: 4px; background: #3b3b3b; color: #fff; }
-    input:disabled, select:disabled { opacity: .5; }
-    input:focus { outline: 2px solid #8ecfbb; outline-offset: 1px; }
-    p { line-height: 1.5; color: #bbb; }
-    button { padding: 8px 12px; border: 1px solid #777; border-radius: 4px; background: #454545; color: #fff; cursor: pointer; }
-    #feedback { min-height: 18px; color: #8ecfbb; }
+    :root {
+      color-scheme: dark;
+      font: 12px/16px "Segoe UI", system-ui, sans-serif;
+      color: #bbb;
+      background: #2d2d2d;
+    }
+    body { margin: 0; padding: 6px 4px 8px; }
+    form {
+      display: grid;
+      grid-template-columns: 92px minmax(0, 1fr);
+      align-items: center;
+      gap: 7px 8px;
+      max-width: 324px;
+    }
+    .field { display: contents; }
+    label { text-align: right; }
+    label::after { content: ":"; }
+    input, select, button {
+      box-sizing: border-box;
+      width: 100%;
+      min-width: 0;
+      height: 26px;
+      padding: 0 5px;
+      border: 0;
+      border-radius: 1px;
+      background: #3d3d3d;
+      color: #eee;
+      font: inherit;
+    }
+    select, button { font-weight: 600; cursor: pointer; }
+    button { height: 24px; border: 1px solid #888; }
+    button:hover:enabled { background: #505050; border-color: #bbb; }
+    button:active:enabled { background: #333; }
+    :disabled { opacity: .55; cursor: default; }
+    :focus-visible { outline: 2px solid #65adfa; outline-offset: 1px; }
+    .measurement { position: relative; }
+    #height { padding-right: 30px; }
+    .unit { position: absolute; right: 7px; top: 5px; pointer-events: none; }
+    p { margin: 0; overflow-wrap: anywhere; }
+    form p, button, details { grid-column: 2; }
+    #height-range, #function-status { margin-top: -3px; }
+    #height-range { text-wrap: balance; }
+    #feedback { color: #8ecfbb; }
     #feedback.error { color: #ffbdad; }
-    [hidden] { display: none; }
+    summary { width: fit-content; cursor: pointer; }
+    summary:hover { color: #eee; }
+    details p { margin-top: 5px; }
+    [hidden], p:empty { display: none; }
+    @media (max-width: 260px) {
+      form { grid-template-columns: minmax(0, 1fr); }
+      label { text-align: left; margin-bottom: -4px; }
+      form p, button, details { grid-column: 1; }
+    }
   </style>
   <script defer src="i18n.js"></script>
   <script defer src="settings.js"></script>
 </head>
 <body>
-  <h1>PandaDesk</h1>
   <form id="settings">
     <label id="board-label" for="board">Board address</label>
     <input id="board" name="board" type="text" required placeholder="http://pandadesk.local" autocomplete="off" spellcheck="false">
-    <div id="height-field" hidden>
-      <label id="height-label" for="height">Target height in cm</label>
-      <input id="height" name="height" type="text" inputmode="decimal" placeholder="72.0" autocomplete="off" disabled aria-describedby="height-range function-status">
+    <div class="field" id="height-field" hidden>
+      <label id="height-label" for="height">Target height</label>
+      <div class="measurement">
+        <input id="height" name="height" type="text" inputmode="decimal" placeholder="72.0" autocomplete="off" disabled aria-describedby="height-unit height-range function-status">
+        <span class="unit" id="height-unit">cm</span>
+      </div>
       <p id="height-range" role="status" aria-live="polite"></p>
     </div>
-    <div id="lock-field" hidden>
+    <div class="field" id="lock-field" hidden>
       <label id="lock-label" for="lock-mode">Child lock</label>
       <select id="lock-mode" name="lockMode" aria-describedby="function-status">
         <option id="mode-toggle" value="toggle">Toggle</option>
@@ -39,17 +82,20 @@
         <option id="mode-unlock" value="unlock">Unlock</option>
       </select>
     </div>
-    <div id="preset-field" hidden>
+    <div class="field" id="preset-field" hidden>
       <label id="preset-label" for="preset">Preset</label>
       <select id="preset" name="preset" aria-describedby="function-status">
         <option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option>
       </select>
     </div>
     <p id="function-status" role="status" aria-live="polite"></p>
-    <p id="hint"></p>
     <button id="save" type="submit">Save</button>
     <p id="feedback" role="status" aria-live="polite"></p>
+    <details>
+      <summary id="help">Key usage</summary>
+      <p id="hint"></p>
+      <p id="footer">The height display updates automatically. Leave Stream Deck's title field empty for dynamic values.</p>
+    </details>
   </form>
-  <p id="footer">The height display updates automatically. Leave Stream Deck's title field empty for dynamic values.</p>
 </body>
 </html>

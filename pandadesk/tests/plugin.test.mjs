@@ -106,16 +106,16 @@ async function until(check, description) {
 async function setup(t, options = {}) {
   const { globalSettings = {} } = options;
   const language = Object.hasOwn(options, "language") ? options.language : "de";
-  const board = await createMockBoard();
+  const board = await createMockBoard({ ipv6: options.ipv6 });
   const ws = new WebSocketServer({ port: 0, host: "127.0.0.1" });
   await once(ws, "listening");
   const connected = once(ws, "connection");
   const messages = [];
   let stderr = "";
-  const child = spawn(process.execPath, ["bin/plugin.js", "-port", String(ws.address().port), "-pluginUUID", uuid,
+  const child = spawn(process.execPath, [...(options.nodeArgs ?? []), "bin/plugin.js", "-port", String(ws.address().port), "-pluginUUID", uuid,
     "-registerEvent", "registerPlugin", "-info", JSON.stringify({
       application: { version: "7.6.0", language, platform: "windows", platformVersion: "10" },
-      plugin: { uuid, version: "1.1.1.0" },
+      plugin: { uuid, version: "1.1.4.0" },
       devices: [{ id: "deck", name: "Test Deck", type: 0, size: { columns: 5, rows: 3 } }],
       colors: {}, devicePixelRatio: 1,
     })], { cwd: resolve("de.pandaboards.pandadesk.sdPlugin"), stdio: ["ignore", "pipe", "pipe"] });
@@ -151,6 +151,146 @@ async function setup(t, options = {}) {
     commands: () => board.requests.map((r) => r.body.direction ?? r.body.height_cm),
   };
 }
+
+const mockDns = ["--import", new URL("./mock-mdns.mjs", import.meta.url).href];
+
+test("opening a folder and pressing a preset immediately use IPv4 for .local boards", async (t) => {
+  const f = await setup(t, {
+    nodeArgs: mockDns,
+    globalSettings: (board) => ({ board: board.url.replace("127.0.0.1", "mock-desk.local") }),
+  });
+  f.appear("preset");
+  f.appear("status");
+  f.event("keyDown", "preset", "preset", { preset: 2 });
+  await until(() => f.board.requests.length && f.messages.some((m) =>
+    m.context === "status" && m.payload?.title?.includes("cm")), "first preset and status");
+  assert.equal(f.board.requests[0].body.preset, 2);
+  assert.deepEqual(f.messages.filter((m) => m.event === "setGlobalSettings").map((m) => m.payload),
+    [{ board: f.board.url.replace("127.0.0.1", "mock-desk.local"), ipFamily: 4 }]);
+  assert.equal(f.messages.some((m) => m.event === "showAlert" || m.payload?.title === "Offline"), false);
+});
+
+test("IPv6 fallback is saved once, then used directly by the first hold after restart", async (t) => {
+  const f = await setup(t, {
+    ipv6: true, nodeArgs: mockDns,
+    globalSettings: (board) => ({ board: board.url.replace("[::1]", "mock-v6.local"), custom: "keep" }),
+  });
+  f.appear("status");
+  await until(() => f.messages.some((m) => m.event === "setGlobalSettings"), "saved IPv6");
+  const saved = f.messages.find((m) => m.event === "setGlobalSettings").payload;
+  assert.deepEqual(saved, { board: f.board.url.replace("[::1]", "mock-v6.local"), ipFamily: 6, custom: "keep" });
+  const restarted = await setup(t, { nodeArgs: mockDns, globalSettings: saved });
+  restarted.appear("up");
+  restarted.event("keyDown", "up", "up");
+  await until(() => f.commands().includes("up"), "IPv6 hold");
+  restarted.event("keyUp", "up", "up");
+  await until(() => f.commands().includes("stop"), "IPv6 stop");
+  await until(() => restarted.messages.some((m) => m.payload?.title === "Hoch"), "restored keys");
+  assert.equal(restarted.messages.some((m) => m.event === "setGlobalSettings" || m.event === "showAlert"), false);
+});
+
+test("an obsolete IPv6 preference changes only after valid API responses over IPv4", async (t) => {
+  const f = await setup(t, { nodeArgs: mockDns,
+    globalSettings: (board) => ({ board: board.url.replace("127.0.0.1", "mock-desk.local"), ipFamily: 6 }),
+  });
+  f.board.options.invalidState = true;
+  f.appear("status");
+  await until(() => f.messages.some((m) => m.payload?.title === "Offline"), "invalid board");
+  assert.equal(f.messages.some((m) => m.event === "setGlobalSettings"), false);
+  f.board.options.invalidState = false;
+  f.event("keyDown", "status", "status");
+  await until(() => f.messages.some((m) => m.event === "setGlobalSettings"), "recovered IPv4");
+  assert.equal(f.messages.find((m) => m.event === "setGlobalSettings").payload.ipFamily, 4);
+});
+
+test("inspecting another hostname discovers its family without modifying the current board", async (t) => {
+  const f = await setup(t, { ipv6: true, nodeArgs: mockDns, globalSettings: { board: "http://mock-desk.local", ipFamily: 4 } });
+  const board = f.board.url.replace("[::1]", "mock-v6.local");
+  f.socket.send(JSON.stringify({ event: "sendToPlugin", action: `${uuid}.status`, context: "inspector",
+    payload: { type: "inspect", id: 21, board } }));
+  await until(() => f.messages.some((m) => m.payload?.id === 21), "inspection");
+  assert.equal(f.messages.find((m) => m.payload?.id === 21).payload.ipFamily, 6);
+  assert.equal(f.messages.some((m) => m.event === "setGlobalSettings"), false);
+});
+
+test("every save bypasses pooled sockets and a previous IPv6 preference", async (t) => {
+  const f = await setup(t, { nodeArgs: mockDns });
+  const board = f.board.url.replace("127.0.0.1", "mock-resave.local");
+  let log = "";
+  f.child.stdout.on("data", (chunk) => { log += chunk; });
+  const inspect = async (id, refreshFamily) => {
+    f.socket.send(JSON.stringify({ event: "sendToPlugin", action: `${uuid}.status`, context: "inspector",
+      payload: { type: "inspect", id, board, refreshFamily } }));
+    await until(() => f.messages.some((m) => m.payload?.id === id), "board verification");
+    assert.equal(f.messages.find((m) => m.payload?.id === id).payload.ipFamily, 4);
+  };
+  await inspect(1, false); // Leave a working IPv4 socket in the pool.
+  await until(() => log.includes("lookup 4"), "initial lookup");
+  f.global({ board, ipFamily: 6 });
+  for (const id of [2, 3]) {
+    log = "";
+    await inspect(id, true);
+    await until(() => log.includes("lookup 4"), "fresh IPv4 lookup on save");
+    assert.equal(log.includes("lookup 6"), false);
+    f.global({ board, ipFamily: 4 });
+  }
+  assert.deepEqual(f.board.requests, []);
+});
+
+test("one press survives a slow first read without replaying the movement", async (t) => {
+  const f = await setup(t);
+  f.appear("height", "stand", { height: 110 });
+  f.board.options.delayNextRead = { path: "/api/v1/state", ms: 2000 };
+  f.event("keyDown", "height", "stand", { height: 110 });
+  f.event("keyUp", "height", "stand", { height: 110 });
+  await until(() => f.commands().length || f.messages.some((m) => m.event === "showAlert"), "first press");
+  assert.deepEqual(f.commands(), [110]);
+  assert.equal(f.messages.some((m) => m.event === "showAlert"), false);
+});
+
+test("a single poll timeout does not flash the unavailable icon", async (t) => {
+  const f = await setup(t);
+  f.appear("preset");
+  await until(() => f.messages.some((m) => m.payload?.image === "imgs/preset.svg"), "initial preset");
+  f.board.options.delayNextRead = { path: "/api/v1/capabilities", ms: 2000 };
+  f.board.options.presets[0] = 75;
+  await until(() => f.messages.some((m) => m.payload?.title === "Preset 1\n75,0 cm"), "recovered preset");
+  assert.equal(f.messages.some((m) => m.payload?.title === "Offline" || m.payload?.image === "imgs/unavailable.svg"), false);
+});
+
+test("Stop interrupts a stalled preset check before its timeout", async (t) => {
+  const f = await setup(t);
+  f.appear("preset"); f.appear("stop");
+  f.board.options.delayNextRead = { path: "/api/v1/settings/device", ms: 2000 };
+  f.event("keyDown", "preset", "preset", { preset: 2 });
+  await until(() => f.board.reads.includes("/api/v1/settings/device"), "pending preset limits");
+  f.event("keyDown", "stop", "stop");
+  await delay(500);
+  assert.deepEqual(f.commands(), ["stop"]);
+  await delay(1700);
+  assert.deepEqual(f.commands(), ["stop"]);
+  assert.equal(f.messages.some((m) => m.event === "showAlert"), false);
+});
+
+test("a persistent timeout fails after one retry and never starts a late movement", async (t) => {
+  const f = await setup(t);
+  f.appear("preset");
+  f.board.options.delayBoundsMs = 1800;
+  f.event("keyDown", "preset", "preset", { preset: 2 });
+  await until(() => f.messages.some((m) => m.event === "showAlert"), "unreachable limits");
+  assert.equal(f.board.reads.filter((path) => path === "/api/v1/settings/device").length, 2);
+  await delay(500);
+  assert.deepEqual(f.board.requests, []);
+});
+
+test("a timed-out movement POST is never resent", async (t) => {
+  const f = await setup(t);
+  f.appear("up");
+  f.board.options.delayMoveMs = 1800;
+  f.event("keyDown", "up", "up");
+  await until(() => f.messages.some((m) => m.event === "showAlert"), "missing movement confirmation");
+  assert.deepEqual(f.commands(), ["up", "stop"]);
+});
 
 test("built plugin: hold repeats finite moves; release stops and cancels repetition", async (t) => {
   const f = await setup(t);
